@@ -62,8 +62,16 @@ let activeLanguages = safeParse(localStorage.getItem('newsLanguages'), ['All']);
 let currentView = localStorage.getItem('newsView') || (window.innerWidth < 768 ? 'grid-2' : 'grid-4');
 
 let carouselInterval, currentSlide = 0, carouselTotal = 0, touchStartX = null;
-let readArticles = safeParse(localStorage.getItem('readArticles'), []);
-let bookmarks = safeParse(localStorage.getItem('bookmarks'), []);
+const READ_HISTORY_LIMIT = 500;
+let readArticles = new Set(safeParse(localStorage.getItem('readArticles'), []).slice(-READ_HISTORY_LIMIT));
+// Bookmarks keep a snapshot of the article, not just its URL, so the Saved
+// view works even after the story has scrolled out of the loaded feed.
+// Older saves (plain URL strings) are upgraded to stubs and filled in the
+// next time the article is seen in the feed.
+let bookmarks = safeParse(localStorage.getItem('bookmarks'), [])
+    .map(b => typeof b === 'string' ? { url: b } : b)
+    .filter(b => b && b.url);
+let isRefreshing = false;
 let lastSeenTimestamp = Number(localStorage.getItem('lastSeenTimestamp')) || 0;
 let newStoriesCount = 0;
 let commandPaletteDebounce = null;
@@ -89,14 +97,30 @@ function getSourcesForSelectedLanguages() {
     return MANUAL_FILTER_OPTIONS.sources.filter(source => activeLanguages.includes(source.language));
 }
 
+// Only http(s) links are allowed into the DOM; escaping alone doesn't stop a
+// javascript: URL in an href from running when clicked.
+function safeUrl(value) {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.trim();
+    return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+}
+
+function urlHostname(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return url; }
+}
+
 function normalizeArticle(raw) {
     const article = raw || {};
     const normalizedTags = parseTags(article);
-    const title = article.title || '';
+    const url = safeUrl(article.url);
+    const title = article.title || (url ? urlHostname(url) : '');
     const summary = article.summary || '';
     const source = article.source_name || 'Unknown';
     return {
         ...article,
+        url,
+        image_url: safeUrl(article.image_url),
+        title,
         normalizedTags,
         language: isBanglaText(title) ? 'Bangla' : 'English',
         source,
@@ -130,7 +154,9 @@ function updateClock() {
     const el = document.getElementById('live-datetime');
     if (el) el.innerText = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
 }
-setInterval(updateClock, 60000); updateClock();
+updateClock();
+// Align ticks to the minute boundary so the clock is never up to 59s behind.
+setTimeout(() => { updateClock(); setInterval(updateClock, 60000); }, 60000 - (Date.now() % 60000) + 50);
 
 function setupThemeIcon() {
     const btn = document.getElementById('theme-btn');
@@ -274,13 +300,6 @@ window.addEventListener('keydown', e => {
         else openCommandPalette();
     }
 });
-
-window.toggleModal = function(id) {
-    const m = document.getElementById(id);
-    if (m) m.style.display = 'flex';
-}
-const loginModal = document.getElementById('login-modal');
-if (loginModal) loginModal.addEventListener('click', function(e) { if (e.target === this) this.style.display = 'none'; });
 
 window.addEventListener('scroll', () => {
     const b = document.getElementById('back-to-top');
@@ -469,6 +488,133 @@ function isDefaultFeedQuery() {
     return !getSearchTerm() && activeSources.includes('All') && activeLanguages.includes('All');
 }
 
+function getSortMode() {
+    const sortEl = document.getElementById('sort-box');
+    return sortEl ? sortEl.value : 'newest';
+}
+
+function buildFeedParams(pageNum) {
+    const params = new URLSearchParams({ page: String(pageNum), size: String(serverPageSize) });
+    const searchTerm = getSearchTerm();
+    if (searchTerm) params.set('search', searchTerm);
+    else if (!activeSources.includes('All') && activeSources.length === 1) {
+        // The Worker currently ignores `source`, but its search index
+        // includes source_name. Use it to avoid walking many unrelated
+        // pages for a single-source customization; client filtering
+        // still verifies the exact source.
+        params.set('search', activeSources[0]);
+    }
+    // Useful when supported by the Worker; client-side filtering remains authoritative.
+    if (!activeSources.includes('All')) params.set('source', activeSources.join(','));
+    if (!activeLanguages.includes('All')) params.set('language', activeLanguages.join(','));
+    return params;
+}
+
+/* Active search chip: makes a ⌘K / tag search visible and clearable */
+function renderSearchChip() {
+    const chip = document.getElementById('active-search-chip');
+    const termEl = document.getElementById('active-search-term');
+    if (!chip || !termEl) return;
+    const term = getSearchTerm();
+    termEl.textContent = term ? '"' + term + '"' : '';
+    chip.style.display = term ? 'inline-flex' : 'none';
+}
+
+window.clearSearch = function() {
+    activeSearchTerm = '';
+    fetchArticlesFromWorker({ reason: 'search', reset: true });
+}
+
+/* Bookmarks */
+function isBookmarked(url) {
+    return bookmarks.some(b => b.url === url);
+}
+
+function saveBookmarks() {
+    try { localStorage.setItem('bookmarks', JSON.stringify(bookmarks)); }
+    catch (error) { console.warn('Unable to save bookmarks:', error); }
+}
+
+function bookmarkSnapshot(item, savedAt) {
+    return {
+        url: item.url,
+        title: item.title || '',
+        summary: item.summary || '',
+        image_url: item.image_url || '',
+        source_name: item.source_name || item.source || '',
+        published_at: item.published_at || null,
+        tags: item.normalizedTags || parseTags(item),
+        savedAt: savedAt || Date.now()
+    };
+}
+
+function findLoadedArticle(url) {
+    return globalData.find(item => item.url === url)
+        || filteredData.find(item => item.url === url)
+        || cpVisibleResults.find(item => item.url === url)
+        || null;
+}
+
+// Upgrade URL-only bookmarks (from before snapshots existed) whenever the
+// full article shows up in the loaded feed.
+function enrichBookmarkStubs() {
+    let changed = false;
+    bookmarks = bookmarks.map(b => {
+        if (b.title) return b;
+        const full = globalData.find(item => item.url === b.url);
+        if (!full) return b;
+        changed = true;
+        return bookmarkSnapshot(full, b.savedAt);
+    });
+    if (changed) saveBookmarks();
+}
+
+/* Refresh without wiping the page: fetch page 1 and add only new stories */
+async function refreshTopOfFeed({ announce = false } = {}) {
+    if (!globalData.length) return fetchArticlesFromWorker({ reason: 'refresh', reset: true });
+    if (isRefreshing) return false;
+    isRefreshing = true;
+    const requestId = activeRequestId;
+    try {
+        const response = await fetch(API_WORKER_URL + '?' + buildFeedParams(1).toString(), { cache: 'no-store' });
+        if (!response.ok) throw new Error('API returned HTTP ' + response.status);
+        const page = await response.json();
+        // A filter/search change started a new feed session while we waited.
+        if (requestId !== activeRequestId) return false;
+
+        const rows = Array.isArray(page) ? page : [];
+        const knownUrls = new Set(globalData.map(item => item.url));
+        const fresh = rows.map(normalizeArticle).filter(item => item.url && !knownUrls.has(item.url));
+        if (fresh.length) {
+            globalData = [...fresh, ...globalData];
+            enrichBookmarkStubs();
+            const beforeCount = filteredData.length;
+            applyFiltersAndSort(false);
+            const visibleAdded = Math.max(0, filteredData.length - beforeCount);
+            if (visibleAdded > 0) {
+                currentDisplayed = filteredData.length;
+                renderArticles();
+            }
+            renderTicker(globalData.slice(0, 12));
+            scheduleCacheWrite();
+        }
+        if (window.scrollY < 300) markStoriesSeen();
+        if (announce) showToast(fresh.length ? (fresh.length === 1 ? '1 new story' : fresh.length + ' new stories') : 'Up to date');
+        return fresh.length > 0;
+    } catch (error) {
+        console.error('Refresh failed:', error);
+        if (announce) showToast('Refresh failed — try again');
+        return false;
+    } finally {
+        isRefreshing = false;
+    }
+}
+
+window.refreshFeed = function() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    refreshTopOfFeed({ announce: true });
+}
+
 function resetFeedSession() {
     globalData = [];
     filteredData = [];
@@ -482,9 +628,11 @@ function resetFeedSession() {
 function addArticles(items) {
     const knownUrls = new Set(globalData.map(item => item.url).filter(Boolean));
     let added = 0;
-    items.forEach(item => {
-        if (!item || !item.url || knownUrls.has(item.url)) return;
-        globalData.push(normalizeArticle(item));
+    items.forEach(raw => {
+        if (!raw) return;
+        const item = normalizeArticle(raw);
+        if (!item.url || knownUrls.has(item.url)) return;  // also drops non-http(s) links
+        globalData.push(item);
         knownUrls.add(item.url);
         added++;
     });
@@ -605,6 +753,7 @@ function renderArticlesProgressively() {
         }
     }
 
+    const gridOffset = (currentView !== 'text' && targetCount >= 3) ? 3 : 0;
     const appendNext = () => {
         if (currentDisplayed >= targetCount) {
             announceStatus('Loaded ' + currentDisplayed + ' articles');
@@ -616,7 +765,8 @@ function renderArticlesProgressively() {
         let addedThisFrame = 0;
         while (currentDisplayed < targetCount && addedThisFrame < 4) {
             const itemIndex = currentDisplayed;
-            template.innerHTML = buildCardHtml(filteredData[itemIndex], itemIndex);
+            // Match renderArticles(): masonry span pattern is relative to the first grid card.
+            template.innerHTML = buildCardHtml(filteredData[itemIndex], itemIndex - gridOffset);
             fragment.appendChild(template.content.firstElementChild);
             currentDisplayed++;
             addedThisFrame++;
@@ -633,6 +783,7 @@ async function fetchArticlesFromWorker(options = {}) {
         options = { reason: 'refresh', reset: options };
     }
     const { reason = 'refresh', reset = false } = options;
+    renderSearchChip();
     const queryKey = getFeedQueryKey();
     if (reset || queryKey !== feedQueryKey) resetFeedSession();
     if (isFetching) {
@@ -659,20 +810,7 @@ async function fetchArticlesFromWorker(options = {}) {
         // walking API pages until a match is found because the Worker may not
         // apply source/topic parameters server-side.
         while (hasMoreServerData && (!fetchedAtLeastOnePage || (!isDefaultFeedQuery() && filteredData.length === 0))) {
-            const params = new URLSearchParams({ page: String(fetchPageNum), size: String(serverPageSize) });
-            const searchTerm = getSearchTerm();
-            if (searchTerm) params.set('search', searchTerm);
-            else if (!activeSources.includes('All') && activeSources.length === 1) {
-                // The Worker currently ignores `source`, but its search index
-                // includes source_name. Use it to avoid walking many unrelated
-                // pages for a single-source customization; client filtering
-                // below still verifies the exact source.
-                params.set('search', activeSources[0]);
-            }
-            // Useful when supported by the Worker; client-side filtering below remains authoritative.
-            if (!activeSources.includes('All')) params.set('source', activeSources.join(','));
-            if (!activeLanguages.includes('All')) params.set('language', activeLanguages.join(','));
-
+            const params = buildFeedParams(fetchPageNum);
             const response = await fetch(API_WORKER_URL + '?' + params.toString(), { cache: 'no-store', signal: activeAbortController.signal });
             if (!response.ok) throw new Error('API returned HTTP ' + response.status);
             const page = await response.json();
@@ -684,12 +822,14 @@ async function fetchArticlesFromWorker(options = {}) {
             const addedCount = addArticles(rows);
             totalAdded += addedCount;
             fetchPageNum += 1;
-            hasMoreServerData = rows.length === serverPageSize && addedCount > 0;
+            // A full page of rows we already have is normal: new stories at the
+            // top shift page offsets. Only a short page means the end of data.
+            hasMoreServerData = rows.length === serverPageSize;
 
             // Recalculate the result set without rebuilding the DOM for every
             // API page. The complete render happens once after the batch ends.
             applyFiltersAndSort(false);
-            if (!rows.length || (addedCount === 0 && rows.length === serverPageSize)) break;
+            if (!rows.length) break;
         }
 
         scheduleCacheWrite();
@@ -699,11 +839,19 @@ async function fetchArticlesFromWorker(options = {}) {
             const ticker = document.getElementById('ticker-bar');
             if (ticker) ticker.style.display = 'none';
         }
+        enrichBookmarkStubs();
         applyFiltersAndSort(false);
-        renderArticlesProgressively();
+        if (getSortMode() === 'oldest' && currentDisplayed > 0) {
+            // Older server pages sort to the *front* under "oldest", so the
+            // append-only renderer would duplicate/skip cards. Rebuild instead.
+            currentDisplayed = filteredData.length;
+            renderArticles();
+        } else {
+            renderArticlesProgressively();
+        }
         updateLoadMoreButton();
         setTimeout(positionSegSlider, 50);
-        if (reason === 'refresh' || reason === 'initial' || reason === 'cache-follow-up') {
+        if (reason === 'refresh' || reason === 'initial') {
             if (window.scrollY < 300) markStoriesSeen();
         }
         return totalAdded > 0 || lastPageSize > 0;
@@ -724,12 +872,26 @@ async function fetchArticlesFromWorker(options = {}) {
 }
 
 function applyFiltersAndSort(render = true) {
-    const sortEl = document.getElementById('sort-box');
-    const sortMode = sortEl ? sortEl.value : 'newest';
+    const sortMode = getSortMode();
     const searchTerm = activeSearchTerm.trim().toLowerCase();
-    filteredData = [...globalData];
 
-    if (sortMode === 'bookmarks') filteredData = filteredData.filter(item => bookmarks.includes(item.url));
+    if (sortMode === 'bookmarks') {
+        // Saved view shows every saved article, newest save first, regardless
+        // of what's in the loaded feed or the source/language filters.
+        filteredData = [...bookmarks]
+            .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))
+            .map(normalizeArticle)
+            .filter(item => item.url);
+        if (render) {
+            currentDisplayed = filteredData.length;
+            setupFilters();
+            renderArticles();
+            updateLoadMoreButton();
+        }
+        return;
+    }
+
+    filteredData = [...globalData];
 
     if (!activeLanguages.includes('All')) {
         filteredData = filteredData.filter(item => activeLanguages.includes(item.language || (isBanglaText(item.title) ? 'Bangla' : 'English')));
@@ -744,9 +906,10 @@ function applyFiltersAndSort(render = true) {
     }
 
     if (sortMode === 'oldest') filteredData.sort((a, b) => new Date(a.published_at || 0) - new Date(b.published_at || 0));
-    else if (sortMode !== 'bookmarks') filteredData.sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
+    else filteredData.sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
 
     if (render) {
+        currentDisplayed = filteredData.length;
         setupFilters();
         renderArticles();
         updateLoadMoreButton();
@@ -783,18 +946,26 @@ window.filterBySource = function(sourceName) {
 }
 
 function markRead(url) {
-    if (!readArticles.includes(url)) {
-        readArticles.push(url);
-        localStorage.setItem('readArticles', JSON.stringify(readArticles));
-        const card = document.getElementById(hashId(url));
-        if (card) card.classList.add('read');
+    if (!url || readArticles.has(url)) return;
+    readArticles.add(url);
+    // Keep only the most recent reads; Sets preserve insertion order.
+    if (readArticles.size > READ_HISTORY_LIMIT) {
+        readArticles = new Set([...readArticles].slice(-READ_HISTORY_LIMIT));
     }
+    try { localStorage.setItem('readArticles', JSON.stringify([...readArticles])); } catch (e) { /* storage full: non-critical */ }
+    const card = document.getElementById(hashId(url));
+    if (card) card.classList.add('read');
 }
 
 function toggleBookmark(url) {
-    const nowSaved = !bookmarks.includes(url);
-    bookmarks = nowSaved ? [...bookmarks, url] : bookmarks.filter(l => l !== url);
-    localStorage.setItem('bookmarks', JSON.stringify(bookmarks));
+    const nowSaved = !isBookmarked(url);
+    if (nowSaved) {
+        const article = findLoadedArticle(url);
+        bookmarks = [...bookmarks, article ? bookmarkSnapshot(article) : { url, savedAt: Date.now() }];
+    } else {
+        bookmarks = bookmarks.filter(b => b.url !== url);
+    }
+    saveBookmarks();
     document.querySelectorAll('.bookmark-btn[data-url="' + cssEscape(url) + '"]').forEach(btn => {
         btn.innerHTML = nowSaved ? svgBookmarkFilled : svgBookmarkEmpty;
         btn.classList.toggle('saved', nowSaved);
@@ -884,7 +1055,7 @@ if (newsCont) newsCont.addEventListener('click', e => {
 function buildCarouselHtml(items) {
     carouselTotal = items.length; currentSlide = 0;
     const slidesHtml = items.map((item, index) => {
-        const bm = bookmarks.includes(item.url), st = item.source_name || 'News';
+        const bm = isBookmarked(item.url), st = item.source_name || 'News';
         const sourceClass = ['guardian', 'the guardian'].includes(st.trim().toLowerCase()) ? 'source-guardian' : '';
         const tt = parseTags(item).filter(t => t !== st && t !== 'Top News');
         const u = escapeHtml(item.url), ti = escapeHtml(item.title), bn = isBanglaText(item.title);
@@ -973,7 +1144,7 @@ function renderTicker(items) {
 }
 
 function buildCardHtml(item, index = 0) {
-    const isRead = readArticles.includes(item.url), isBookmarked = bookmarks.includes(item.url);
+    const isRead = readArticles.has(item.url), saved = isBookmarked(item.url);
     const cardId = hashId(item.url), snippet = item.summary || '', sourceTag = item.source_name || 'News';
     const sourceClass = ['guardian', 'the guardian'].includes(sourceTag.trim().toLowerCase()) ? 'source-guardian' : '';
     const topicTags = parseTags(item).filter(t => t !== sourceTag && t !== 'Top News');
@@ -992,7 +1163,7 @@ function buildCardHtml(item, index = 0) {
             + '<div class="news-content"><div class="content-main">'
             + '<div class="card-header"><div class="tags-group">' + allTagsHtml + '</div>'
             + '<div class="card-actions-group">'
-            + '<button class="bookmark-btn ' + (isBookmarked ? 'saved' : '') + '" data-url="' + url + '" title="Save">' + (isBookmarked ? svgBookmarkFilled : svgBookmarkEmpty) + '</button>'
+            + '<button class="bookmark-btn ' + (saved ? 'saved' : '') + '" data-url="' + url + '" title="Save">' + (saved ? svgBookmarkFilled : svgBookmarkEmpty) + '</button>'
             + '<button class="share-btn" data-url="' + url + '" data-title="' + titleStr + '" title="Share">' + svgShare + '</button></div></div>'
             + '<a class="news-title ' + (isBn ? 'bn-title' : '') + '" href="' + url + '" target="_blank" rel="noopener" data-url="' + url + '">' + titleStr + '</a>'
             + (snippet ? '<div class="snippet">' + escapeHtml(snippet) + '</div>' : '')
@@ -1003,13 +1174,13 @@ function buildCardHtml(item, index = 0) {
         + '<div class="news-content"><div class="content-main">'
         + '<div class="card-header"><div class="tags-group">' + allTagsHtml + '</div>'
         + '<div class="card-actions-group">'
-        + '<button class="bookmark-btn ' + (isBookmarked ? 'saved' : '') + '" data-url="' + url + '" title="Save">' + (isBookmarked ? svgBookmarkFilled : svgBookmarkEmpty) + '</button>'
+        + '<button class="bookmark-btn ' + (saved ? 'saved' : '') + '" data-url="' + url + '" title="Save">' + (saved ? svgBookmarkFilled : svgBookmarkEmpty) + '</button>'
         + '<button class="share-btn" data-url="' + url + '" data-title="' + titleStr + '" title="Share">' + svgShare + '</button></div></div>'
         + '<a class="news-title ' + (isBn ? 'bn-title' : '') + '" href="' + url + '" target="_blank" rel="noopener" data-url="' + url + '">' + titleStr + '</a>'
         + (snippet ? '<div class="snippet">' + escapeHtml(snippet) + '</div>' : '')
         + '<div class="meta"><span>' + getRelativeTime(item.published_at) + '</span><div class="text-only-tags">' + allTagsHtml + '</div></div></div>'
         + '<div class="bookmark-wrap">'
-        + '<button class="bookmark-btn ' + (isBookmarked ? 'saved' : '') + '" data-url="' + url + '" title="Save">' + (isBookmarked ? svgBookmarkFilled : svgBookmarkEmpty) + '</button>'
+        + '<button class="bookmark-btn ' + (saved ? 'saved' : '') + '" data-url="' + url + '" title="Save">' + (saved ? svgBookmarkFilled : svgBookmarkEmpty) + '</button>'
         + '<button class="share-btn" data-url="' + url + '" data-title="' + titleStr + '" title="Share">' + svgShare + '</button></div></div></div>';
 }
 
@@ -1061,7 +1232,7 @@ function renderArticles() {
 
     if (showCarousel && itemsToRender.length >= 3) {
         html += buildCarouselHtml(itemsToRender.slice(0, 3));
-        itemsToRender.slice(3).forEach((item, idx) => html += buildCardHtml(item, idx));
+        itemsToRender.slice(3).forEach((item, idx) => html += buildCardHtml(item, idx));  // idx is relative to the first grid card
     } else {
         itemsToRender.forEach((item, idx) => html += buildCardHtml(item, idx));
     }
@@ -1093,14 +1264,18 @@ if (sentinel) scrollObserver.observe(sentinel);
 /* Initialize App */
 applyView(currentView);
 const cacheHit = loadFromCache();
-fetchArticlesFromWorker({ reason: cacheHit ? 'cache-follow-up' : 'initial', reset: !cacheHit }).then(() => {
+const initialLoad = cacheHit
+    ? refreshTopOfFeed()   // cached pages shown instantly; pull anything newer
+    : fetchArticlesFromWorker({ reason: 'initial', reset: true });
+initialLoad.then(() => {
     if (!lastSeenTimestamp) markStoriesSeen();
 });
 setInterval(() => {
     // Never replace the active feed while the reader is deep in the page.
     // A background reset used to clear the loaded list and move the viewport.
     if (!document.hidden && window.scrollY < 300) {
-        fetchArticlesFromWorker({ reason: 'refresh', reset: true });
+        // Merge new stories in place — no skeleton flash, no carousel reset.
+        refreshTopOfFeed();
     } else if (!document.hidden) {
         // Reader is scrolled down: don't touch the DOM, but still check for
         // new stories in the background so the "new stories" bar can appear
@@ -1124,26 +1299,6 @@ function markStoriesSeen() {
     newStoriesCount = 0;
     const bar = document.getElementById('new-stories-bar');
     if (bar) bar.style.display = 'none';
-}
-
-function updateNewStoriesBar() {
-    if (!isDefaultFeedQuery() || window.scrollY < 300) {
-        // Reader is already at the top viewing the default feed — the new
-        // content is already visible, so just mark it seen instead of
-        // showing a bar that would only duplicate what's on screen.
-        markStoriesSeen();
-        return;
-    }
-    newStoriesCount = globalData.filter(item => new Date(item.published_at || 0).getTime() > lastSeenTimestamp).length;
-    const bar = document.getElementById('new-stories-bar');
-    const text = document.getElementById('new-stories-text');
-    if (!bar || !text) return;
-    if (newStoriesCount > 0) {
-        text.textContent = newStoriesCount === 1 ? 'New story' : newStoriesCount + ' new stories';
-        bar.style.display = 'flex';
-    } else {
-        bar.style.display = 'none';
-    }
 }
 
 async function checkForNewStoriesQuietly() {
@@ -1172,5 +1327,5 @@ async function checkForNewStoriesQuietly() {
 window.jumpToNewStories = function() {
     markStoriesSeen();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    fetchArticlesFromWorker({ reason: 'refresh', reset: true });
+    refreshTopOfFeed();
 }

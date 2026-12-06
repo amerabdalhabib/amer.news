@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <meta charset="UTF-8">
     <meta name="description" content="Amer.News delivers the latest breaking daily news, curated and updated in real-time from top English and Bangla sources.">
     <meta name="keywords" content="news aggregator, breaking news, Bangladesh news, world news, Amer Habib, wire desk">
     <meta name="author" content="Amer Abdal Habib">
@@ -9,7 +10,7 @@
     <meta property="og:type" content="website">
     <meta property="og:title" content="Amer.News">
     <meta property="og:description" content="The latest daily news curated and delivered in real-time.">
-    <meta property="og:image" content="https://raw.githubusercontent.com/amerabdalhabib/amer.news/main/images/socialcard.jpg">
+    <meta property="og:image" content="https://amer.news/images/socialcard.jpg">
     <meta property="og:image:alt" content="Amer.News — Wire Desk">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1280">
@@ -18,18 +19,17 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Amer.News — Wire Desk">
     <meta name="twitter:description" content="The latest daily news curated and delivered in real-time.">
-    <meta name="twitter:image" content="https://raw.githubusercontent.com/amerabdalhabib/amer.news/main/images/socialcard.jpg">
+    <meta name="twitter:image" content="https://amer.news/images/socialcard.jpg">
     <meta name="twitter:image:alt" content="Amer.News — Wire Desk">
 
-    <meta charset="UTF-8">
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Amer.News</title>
 
-    <link rel="icon" type="image/jpeg" href="https://raw.githubusercontent.com/amerabdalhabib/amer.news/main/images/ah_icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+    <link rel="apple-touch-icon" href="images/ah_icon_192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
     
     <link rel="stylesheet" href="styles.css">
 
@@ -47,7 +47,7 @@
             <header>
                 <div class="header-top">
                     <a href="https://amer.news/" class="brand-zone" aria-label="Amer.News Home">
-                        <img src="https://raw.githubusercontent.com/amerabdalhabib/amer.news/main/images/ah_icon.png" alt="Amer.News logo" class="logo">
+                        <img src="images/ah_icon_192.png" alt="Amer.News logo" class="logo" width="192" height="192">
                         <div class="brand-text-wrap">
                             <h1>Amer.News</h1>
                             <span class="masthead-tag">Wire desk</span>
@@ -58,7 +58,7 @@
                         <button class="icon-btn" onclick="openCommandPalette()" title="Search (⌘K)" aria-label="Search articles">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                         </button>
-                        <button class="icon-btn" onclick="fetchArticlesFromWorker({reason: 'refresh', reset: true})" title="Refresh feed" aria-label="Refresh feed">
+                        <button class="icon-btn" onclick="refreshFeed()" title="Refresh feed" aria-label="Refresh feed">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                         </button>
                         <button id="theme-btn" class="icon-btn" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle dark mode"></button>
@@ -113,6 +113,14 @@
                     <button class="seg-btn" data-view="text" title="Text layout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
                 </div>
             </div>
+        </div>
+
+        <div id="active-search-chip" class="active-search-chip" style="display:none;">
+            <span class="active-search-label">Results for</span>
+            <span id="active-search-term" class="active-search-term"></span>
+            <button class="active-search-clear" onclick="clearSearch()" aria-label="Clear search">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </div>
 
         <div id="news-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -171,18 +179,6 @@
 
     <div id="toast" class="toast">Link copied to clipboard!</div>
 
-    <div id="login-modal" class="modal-overlay">
-        <div class="modal-content" onclick="event.stopPropagation()">
-            <button class="close-modal" onclick="document.getElementById('login-modal').style.display='none'" aria-label="Close">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-            <div class="modal-title">Sign in to Amer.News</div>
-            <div class="form-group"><label for="login-email">Email address</label><input id="login-email" type="email" placeholder="you@example.com"></div>
-            <div class="form-group"><label for="login-password">Password</label><input id="login-password" type="password" placeholder="••••••••"></div>
-            <button class="modal-btn" onclick="alert('Backend integration coming soon!')">Sign in</button>
-            <p style="text-align:center; font-size: 0.75rem; margin-top:15px; color:var(--ink-muted);">This feature is currently in development.</p>
-        </div>
-    </div>
 
     <script src="script.js"></script>
 </body>
