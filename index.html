@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Amer.News</title>
     <meta name="description" content="Amer.News delivers the latest breaking daily news, curated and updated in real-time from top English and Bangla sources.">
     <meta name="keywords" content="news aggregator, breaking news, Bangladesh news, world news, Amer Habib, wire desk">
     <meta name="author" content="Amer Abdal Habib">
@@ -21,164 +23,279 @@
     <meta name="twitter:description" content="The latest daily news curated and delivered in real-time.">
     <meta name="twitter:image" content="https://amer.news/images/socialcard.jpg">
     <meta name="twitter:image:alt" content="Amer.News — Wire Desk">
-
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Amer.News</title>
+    <meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#131417" media="(prefers-color-scheme: dark)">
 
     <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
     <link rel="apple-touch-icon" href="images/ah_icon_192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
-    
+    <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-8X1572S1X5"></script>
+    <!-- Google Analytics loads only after the reader accepts (see consent code in script.js). -->
     <script>
         window.dataLayer = window.dataLayer || [];
         function gtag(){dataLayer.push(arguments);}
-        gtag('js', new Date());
-        gtag('config', 'G-8X1572S1X5');
+        gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
     </script>
 </head>
 <body>
-    <div class="sticky-wrapper">
-        <div class="container" style="padding-top: 10px; padding-bottom: 0;">
-            <header>
-                <div class="header-top">
-                    <a href="https://amer.news/" class="brand-zone" aria-label="Amer.News Home">
-                        <img src="images/ah_icon_192.png" alt="Amer.News logo" class="logo" width="192" height="192">
-                        <div class="brand-text-wrap">
-                            <h1>Amer.News</h1>
-                            <span class="masthead-tag">Wire desk</span>
+    <a class="skip-link" href="#feed">Skip to stories</a>
+
+    <div class="topbar" id="topbar">
+        <header class="masthead wrap">
+            <a href="https://amer.news/" class="brand" aria-label="Amer.News home">
+                <img src="images/ah_icon_192.png" alt="" class="brand-logo" width="30" height="30">
+                <span class="brand-text">
+                    <span class="brand-name">Amer.News</span>
+                    <span class="brand-tag">Wire desk</span>
+                </span>
+            </a>
+
+            <form class="search" id="search-form" role="search" autocomplete="off">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <label for="search-input" class="sr-only">Search headlines, sources, topics</label>
+                <input type="search" id="search-input" placeholder="Search headlines, sources, topics" enterkeyhint="search">
+                <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
+                <button type="button" class="icon-btn search-close" id="search-close" aria-label="Close search">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+            </form>
+
+            <div class="masthead-tools">
+                <span class="clock" id="clock" aria-label="Time in Dhaka"></span>
+                <button class="icon-btn" id="refresh-btn" aria-label="Refresh feed">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                </button>
+                <button class="icon-btn" id="theme-btn" aria-label="Dark mode" aria-pressed="false">
+                    <svg class="i-moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+                    <svg class="i-sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                </button>
+                <a href="#subscribe" class="btn-ink subscribe-link">Subscribe</a>
+            </div>
+        </header>
+
+        <div class="ticker" id="ticker" hidden>
+            <div class="wrap ticker-inner">
+                <span class="live"><span class="dot"></span>Live</span>
+                <div class="ticker-viewport"><div class="ticker-track" id="ticker-track"></div></div>
+                <button class="icon-btn small" id="ticker-pause" aria-label="Pause ticker" aria-pressed="false">
+                    <svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>
+                    <svg class="i-play" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <main id="feed" class="wrap">
+        <nav class="feedbar" aria-label="Feed view">
+            <div class="tabs" role="tablist" aria-label="Feed">
+                <button role="tab" class="tab" id="tab-latest" aria-selected="true" data-view="latest">Latest</button>
+                <button role="tab" class="tab" id="tab-saved" aria-selected="false" data-view="saved">Saved <span class="tab-count" id="saved-count">0</span></button>
+            </div>
+            <span class="feedbar-sep" aria-hidden="true"></span>
+            <div class="chips" id="chips"></div>
+            <span class="result-count" id="result-count"></span>
+            <div class="feedbar-tools">
+                <div class="popover-anchor">
+                    <button class="pill" id="customise-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="customise">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+                        <span>Customise<span class="hide-sm"> feed</span></span>
+                        <span class="badge" id="filter-badge" hidden>0</span>
+                    </button>
+                    <div class="customise" id="customise" role="dialog" aria-modal="false" aria-labelledby="customise-title" hidden>
+                        <span class="grab" aria-hidden="true"></span>
+                        <div class="customise-head">
+                            <h2 id="customise-title">Customise feed</h2>
+                            <span class="customise-on" id="customise-on"></span>
+                            <button class="icon-btn" id="customise-close" aria-label="Close">
+                                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                            </button>
                         </div>
-                    </a>
-                    <div class="utility-zone">
-                        <div id="live-datetime" class="live-clock"></div>
-                        <button class="icon-btn" onclick="openCommandPalette()" title="Search (⌘K)" aria-label="Search articles">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                        </button>
-                        <button class="icon-btn" onclick="refreshFeed()" title="Refresh feed" aria-label="Refresh feed">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-                        </button>
-                        <button id="theme-btn" class="icon-btn" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle dark mode"></button>
+                        <div class="customise-body">
+                            <fieldset class="sec">
+                                <legend class="label">Language</legend>
+                                <div class="seg" id="lang-seg">
+                                    <button type="button" data-lang="All" aria-pressed="true">Both</button>
+                                    <button type="button" data-lang="English" aria-pressed="false">English</button>
+                                    <button type="button" data-lang="Bangla" aria-pressed="false">Bangla</button>
+                                </div>
+                            </fieldset>
+                            <fieldset class="sec">
+                                <legend class="label">Time</legend>
+                                <div class="pill-row" id="time-row">
+                                    <button type="button" class="pill" data-hours="0" aria-pressed="true">Any time</button>
+                                    <button type="button" class="pill" data-hours="6" aria-pressed="false">6 hours</button>
+                                    <button type="button" class="pill" data-hours="24" aria-pressed="false">24 hours</button>
+                                    <button type="button" class="pill" data-hours="168" aria-pressed="false">7 days</button>
+                                </div>
+                            </fieldset>
+                            <fieldset class="sec">
+                                <legend class="label sec-row">Sources
+                                    <span class="sec-links"><button type="button" id="sources-all">All</button> · <button type="button" id="sources-none">None</button></span>
+                                </legend>
+                                <label class="find">
+                                    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                                    <span class="sr-only">Find a source</span>
+                                    <input type="search" id="source-find" placeholder="Find a source">
+                                </label>
+                                <div class="pill-row" id="source-row"></div>
+                            </fieldset>
+                            <fieldset class="sec only-mobile">
+                                <legend class="label">Layout</legend>
+                                <div class="seg two" id="layout-seg-mobile">
+                                    <button type="button" data-layout="grid" aria-pressed="true">Cards</button>
+                                    <button type="button" data-layout="list" aria-pressed="false">List</button>
+                                </div>
+                            </fieldset>
+                        </div>
+                        <div class="customise-foot">
+                            <button type="button" class="link-btn" id="filters-reset">Reset all</button>
+                            <span class="customise-count" id="customise-count" aria-live="polite"></span>
+                            <button type="button" class="btn-ink" id="filters-done">Show stories</button>
+                        </div>
                     </div>
                 </div>
-            </header>
-            <div id="new-stories-bar" class="new-stories-bar" style="display:none;" onclick="jumpToNewStories()">
-                <span class="new-stories-dot"></span>
-                <span id="new-stories-text">New stories</span>
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
-            </div>
-            <div id="ticker-bar" class="ticker-bar" style="display:none;">
-                <div class="ticker-live"><span class="ticker-dot"></span>Live</div>
-                <div class="ticker-viewport">
-                    <div id="ticker-track" class="ticker-track"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div id="command-palette-overlay" class="command-palette-overlay" onclick="closeCommandPalette(event)">
-        <div class="command-palette-card" onclick="event.stopPropagation()">
-            <div class="command-palette-input-row">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="command-palette-icon"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input type="text" id="command-palette-input" class="command-palette-input" placeholder="Search headlines, sources, topics..." aria-label="Search articles" autocomplete="off">
-                <kbd class="command-palette-esc">ESC</kbd>
-            </div>
-            <div id="command-palette-results" class="command-palette-results"></div>
-        </div>
-    </div>
-
-    <div class="container">
-        <div class="controls-row">
-            <select id="sort-box" class="select-box" aria-label="Sort articles">
-                <option value="newest">Sort: Newest</option>
-                <option value="oldest">Sort: Oldest</option>
-                <option value="bookmarks">View: Saved</option>
-            </select>
-            <div class="layout-controls">
-                <button class="customize-feed-btn" onclick="toggleFilterModal()" title="Customize feed" aria-label="Customize feed">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                    <span>Customize Feed</span>
-                </button>
-                <div class="layout-segmented" id="layout-segmented">
-                    <div class="seg-slider" id="seg-slider"></div>
-                    <button class="seg-btn" data-view="grid-1" title="Single column"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1"/></svg></button>
-                    <button class="seg-btn" data-view="grid-2" title="Card layout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="18" rx="1"/></svg></button>
-                    <button class="seg-btn" data-view="grid-3" title="3 columns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="5" height="18" rx="1"/><rect x="9.5" y="3" width="5" height="18" rx="1"/><rect x="17" y="3" width="5" height="18" rx="1"/></svg></button>
-                    <button class="seg-btn" data-view="grid-4" title="4 columns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="3.5" height="18" rx="1"/><rect x="7.5" y="3" width="3.5" height="18" rx="1"/><rect x="13" y="3" width="3.5" height="18" rx="1"/><rect x="18.5" y="3" width="3.5" height="18" rx="1"/></svg></button>
-                    <button class="seg-btn" data-view="masonry" title="Newspaper"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg></button>
-                    <button class="seg-btn" data-view="list" title="List"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></button>
-                    <button class="seg-btn" data-view="text" title="Text layout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
-                </div>
-            </div>
-        </div>
-
-        <div id="active-search-chip" class="active-search-chip" style="display:none;">
-            <span class="active-search-label">Results for</span>
-            <span id="active-search-term" class="active-search-term"></span>
-            <button class="active-search-clear" onclick="clearSearch()" aria-label="Clear search">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-        </div>
-
-        <div id="news-status" class="sr-only" role="status" aria-live="polite"></div>
-        <div id="news-container" class="layout-grid-4"></div>
-        <div id="load-more-container" style="text-align:center; padding: 10px 0 30px; display: none;">
-            <button id="load-more-btn" class="load-more-btn" onclick="loadMoreFromApi()">
-                <span id="load-more-text">Load more articles</span>
-                <span id="load-more-spinner" class="load-more-spinner" style="display:none;"></span>
-            </button>
-        </div>
-        <div id="scroll-sentinel" style="min-height:20px;"></div>
-        <footer>Built with &#9829; by <a href="https://amerhabib.com/" target="_blank" rel="noopener">Amer Habib</a></footer>
-    </div>
-
-    <div class="floating-stack" id="floating-stack">
-        <button id="floating-filter-toggle" class="floating-btn" onclick="toggleFilterModal()" title="Customize feed" aria-label="Customize feed">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-        </button>
-        <button id="back-to-top" class="floating-btn" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" title="Back to top" aria-label="Back to top">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
-        </button>
-    </div>
-
-    <div id="filter-modal" class="filter-popover-overlay" onclick="closeFilterModal(event)">
-        <div class="filter-popover-card" onclick="event.stopPropagation()">
-            <div class="filter-popover-header">
-                <div class="filter-popover-title">Customise Feed</div>
-                <button class="close-filter-popover" onclick="closeFilterModal()" aria-label="Close filters">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-            </div>
-            <div class="filter-popover-body">
-                <div class="filter-group">
-                    <span class="filter-label">Language</span>
-                    <div id="lang-filter-container" class="filter-bar">
-                        <button class="capsule active" data-lang="All">Both</button>
-                        <button class="capsule" data-lang="English">English</button>
-                        <button class="capsule" data-lang="Bangla">Bangla</button>
-                    </div>
-                </div>
-                <div class="filter-group">
-                    <span class="filter-label">News sources</span>
-                    <div id="source-filter-container" class="filter-bar">
-                        <button class="capsule active" data-source="All">All sources</button>
-                    </div>
-                </div>
-                <div class="filter-group" style="margin-top: 10px;">
-                    <button class="clear-filters-btn" onclick="clearAllFilters()" title="Reset all filters to default">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-                        Clear all filters
+                <label class="sr-only" for="sort-select">Sort</label>
+                <select class="pill select" id="sort-select">
+                    <option value="newest">Newest</option>
+                    <option value="oldest">Oldest</option>
+                </select>
+                <div class="layout-toggle" role="group" aria-label="Layout">
+                    <button class="icon-btn" data-layout="grid" aria-label="Grid" aria-pressed="true">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg>
+                    </button>
+                    <button class="icon-btn" data-layout="list" aria-label="List" aria-pressed="false">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
                     </button>
                 </div>
             </div>
+        </nav>
+
+        <div class="search-chip" id="search-chip" hidden>
+            <span class="label">Results for</span>
+            <strong id="search-chip-term"></strong>
+            <button class="icon-btn small" id="search-chip-clear" aria-label="Clear search">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+
+        <section class="lead" id="lead" aria-label="Lead stories" hidden></section>
+
+        <div class="section-rule" id="section-rule">
+            <h2 class="label" id="section-title">Latest</h2>
+            <span class="rule" aria-hidden="true"></span>
+            <button class="new-stories" id="new-stories" hidden><span class="dot"></span><span id="new-stories-text">New stories</span></button>
+        </div>
+
+        <div id="status" class="sr-only" role="status" aria-live="polite"></div>
+        <section class="stories grid" id="stories" aria-label="Stories" aria-busy="true"></section>
+
+        <div class="load-more-wrap">
+            <button class="pill load-more" id="load-more" hidden>Load more stories</button>
+        </div>
+        <div id="sentinel" aria-hidden="true"></div>
+    </main>
+
+    <section class="newsletter wrap" id="subscribe" aria-labelledby="newsletter-title">
+        <div>
+            <span class="label accent">Newsletter</span>
+            <h2 id="newsletter-title">The morning wire, in your inbox</h2>
+            <p>A daily digest from the sources you choose. Coming soon.</p>
+        </div>
+        <span class="newsletter-soon">Coming soon</span>
+    </section>
+
+    <footer class="site-footer wrap">
+        <nav aria-label="Site">
+            <a href="https://amerhabib.com/" target="_blank" rel="noopener">About</a>
+            <button type="button" class="link-btn" id="sources-link">Sources</button>
+            <a href="https://amerhabib.com/" target="_blank" rel="noopener">Contact</a>
+            <button type="button" class="link-btn" id="privacy-link">Privacy and cookies</button>
+        </nav>
+        <span class="updated" id="last-updated"></span>
+        <span class="built">Built by <a href="https://amerhabib.com/" target="_blank" rel="noopener">Amer Habib</a></span>
+    </footer>
+
+    <nav class="bottom-bar" aria-label="Main">
+        <button class="bb-item" data-view="latest" aria-current="page">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Latest
+        </button>
+        <button class="bb-item" data-view="saved">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Saved <span class="bb-count" id="bb-saved-count"></span></span>
+        </button>
+        <button class="bb-item" id="bb-search">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search
+        </button>
+        <a class="bb-item" href="#subscribe">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Newsletter
+        </a>
+    </nav>
+
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="sheet share" id="share" role="dialog" aria-modal="true" aria-labelledby="share-title" hidden>
+        <span class="grab" aria-hidden="true"></span>
+        <div class="sheet-head">
+            <h2 id="share-title">Share story</h2>
+            <button class="icon-btn" data-close aria-label="Close">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+        <div class="share-preview" aria-label="Link preview">
+            <div class="share-card">
+                <span class="share-brand"><img src="images/ah_icon_192.png" alt="" width="18" height="18">Amer.News · Wire desk</span>
+                <strong id="share-headline"></strong>
+                <span class="share-via" id="share-via"></span>
+            </div>
+        </div>
+        <div class="share-link">
+            <label for="share-url" class="sr-only">Link</label>
+            <input id="share-url" readonly>
+            <button class="btn-ink" id="share-copy">Copy</button>
+        </div>
+        <div class="share-targets">
+            <a id="share-wa" target="_blank" rel="noopener"><span>WA</span>WhatsApp</a>
+            <a id="share-fb" target="_blank" rel="noopener"><span>FB</span>Facebook</a>
+            <a id="share-x" target="_blank" rel="noopener"><span>X</span>X</a>
+            <a id="share-mail"><span>@</span>Email</a>
+            <button id="share-more"><span>···</span>More</button>
+        </div>
+        <p class="sheet-note" id="share-note">The link opens the original story on the publisher's site.</p>
+    </div>
+
+    <div class="sheet modal" id="privacy" role="dialog" aria-modal="true" aria-labelledby="privacy-title" hidden>
+        <div class="sheet-head">
+            <h2 id="privacy-title">Privacy and cookies</h2>
+            <button class="icon-btn" data-close aria-label="Close">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+        <div class="prose">
+            <h3>Analytics</h3>
+            <p>With your permission, Amer.News uses Google Analytics to count visits and see which pages are read. It sets cookies on your device. If you decline, Google Analytics does not load.</p>
+            <h3>What stays on your device</h3>
+            <p>Your saved stories, read history, filters, theme and this choice are kept in your browser's local storage. They are not sent to Amer.News.</p>
+            <h3>Articles</h3>
+            <p>Headlines, summaries and images come from each publisher's public feed. Selecting a story opens it on the publisher's own site, which has its own privacy policy.</p>
+        </div>
+        <div class="consent-actions">
+            <span class="consent-state" id="consent-state"></span>
+            <button class="pill" id="privacy-decline">Decline analytics</button>
+            <button class="btn-ink" id="privacy-accept">Allow analytics</button>
         </div>
     </div>
 
-    <div id="toast" class="toast">Link copied to clipboard!</div>
+    <div class="consent" id="consent" role="region" aria-label="Cookie consent" hidden>
+        <p>Amer.News would like to use analytics cookies to understand which stories people read. <button type="button" class="link-btn" id="consent-details">Privacy details</button></p>
+        <div class="consent-buttons">
+            <button class="pill" id="consent-decline">Decline</button>
+            <button class="btn-ink" id="consent-accept">Accept</button>
+        </div>
+    </div>
 
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script src="script.js"></script>
 </body>
