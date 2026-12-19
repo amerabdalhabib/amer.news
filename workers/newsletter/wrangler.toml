@@ -1,0 +1,20 @@
+# Deployed as the "amernewsletter" Worker on the amerhabib Cloudflare account.
+# Routes: amer.news/newsletter* and www.amer.news/newsletter*
+# Secrets: MAIL_HOOK_SECRET (shared with the n8n workflow "AmerNews Newsletter (amer.news)"), IP_SALT
+# Emails (confirmation and the 7:00 Dhaka digest) are sent by that n8n workflow via SMTP.
+name = "amernewsletter"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "amer.news/newsletter*", zone_name = "amer.news" },
+  { pattern = "www.amer.news/newsletter*", zone_name = "amer.news" },
+]
+
+[vars]
+MAIL_HOOK_URL = "https://n8n.creo.com.bd/webhook/amernews-newsletter-confirm"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "amernews-newsletter"
+database_id = "22b2a9b8-0d5e-4176-bb2d-83df96f1cd53"

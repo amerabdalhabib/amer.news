@@ -6,6 +6,8 @@ document.documentElement.setAttribute('data-theme', savedTheme);
 
 const API_WORKER_URL = 'https://amernewsapi.amerhabib.workers.dev/';
 const GA_ID = 'G-8X1572S1X5';
+// Newsletter Worker (amernewsletter), routed on amer.news/newsletter/*.
+const NEWSLETTER_URL = 'https://amer.news/newsletter/api/subscribe';
 // Articles get a branded share link (amer.news/a/<code>). The amernews-links Worker
 // (workers/links) counts the click, shows a preview card to link crawlers and
 // redirects people to the publisher.
@@ -829,7 +831,8 @@ function fallbackCopy(text, done) {
     try { document.execCommand('copy'); done(); } catch (e) { toast('Select the link and copy it'); }
 }
 
-/* ---------- Sheets (share, privacy) ---------- */
+/* ---------- Sheets (share, privacy, newsletter) ---------- */
+const SHEETS = ['#share', '#privacy', '#newsletter'];
 function openSheet(sel) {
     closeCustomise();
     const sheet = $(sel);
@@ -841,7 +844,7 @@ function openSheet(sel) {
 }
 function closeSheets() {
     let closed = false;
-    ['#share', '#privacy'].forEach(sel => { if (!$(sel).hidden) { $(sel).hidden = true; closed = true; } });
+    SHEETS.forEach(sel => { if (!$(sel).hidden) { $(sel).hidden = true; closed = true; } });
     if (!closed) return false;
     $('#scrim').hidden = true;
     document.body.style.overflow = '';
@@ -850,7 +853,7 @@ function closeSheets() {
     return true;
 }
 function trapFocus(e) {
-    const open = ['#share', '#privacy'].map(s => $(s)).find(el => !el.hidden) || (mobileQuery.matches && !$('#customise').hidden ? $('#customise') : null);
+    const open = SHEETS.map(s => $(s)).find(el => !el.hidden) || (mobileQuery.matches && !$('#customise').hidden ? $('#customise') : null);
     if (!open || e.key !== 'Tab') return;
     const items = $$('a[href], button:not([hidden]), input, select', open).filter(el => el.offsetParent !== null);
     if (!items.length) return;
@@ -1086,6 +1089,58 @@ function setupScrollHelpers() {
     update();
 }
 
+/* ---------- Newsletter ---------- */
+function initNewsletter() {
+    const form = document.getElementById('nl-form');
+    if (!form) return;
+    const email = document.getElementById('nl-email');
+    const btn = document.getElementById('nl-submit');
+    const status = document.getElementById('nl-status');
+    // Header link, footer button and the mobile Newsletter tab all open the sign-up sheet.
+    // (The footer band is hard to reach because the story list keeps loading as you scroll.)
+    $$('[data-newsletter]').forEach(el => el.addEventListener('click', (e) => {
+        e.preventDefault();
+        lastFocus = el;
+        openSheet('#newsletter');
+        if (!form.classList.contains('done')) setTimeout(() => email.focus(), 50);
+    }));
+    if (location.hash === '#subscribe') openSheet('#newsletter');
+    const say = (text, kind) => { status.textContent = text; status.className = 'nl-status' + (kind ? ' ' + kind : ''); };
+    email.addEventListener('input', () => { email.removeAttribute('aria-invalid'); if (status.classList.contains('err')) say(''); });
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (btn.getAttribute('aria-busy') === 'true') return;
+        const value = email.value.trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(value)) {
+            email.setAttribute('aria-invalid', 'true');
+            say('Please enter a valid email address.', 'err');
+            email.focus();
+            return;
+        }
+        const data = new FormData(form);
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'Subscribing…';
+        say('');
+        try {
+            const res = await fetch(NEWSLETTER_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: value, frequency: data.get('frequency'), language: data.get('language'), website: data.get('website') || '' })
+            });
+            const out = await res.json().catch(() => ({}));
+            if (!res.ok || !out.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
+            form.classList.add('done');
+            say('Almost done. Check ' + value + ' for a confirmation link.', 'ok');
+            if (typeof gtag === 'function') gtag('event', 'sign_up', { method: 'newsletter' });
+        } catch (err) {
+            say(err.message || 'Something went wrong. Please try again.', 'err');
+        } finally {
+            btn.removeAttribute('aria-busy');
+            btn.textContent = 'Subscribe';
+        }
+    });
+}
+
 /* ---------- Start ---------- */
 function init() {
     updateClock();
@@ -1096,6 +1151,7 @@ function init() {
     bindEvents();
     setupScrollHelpers();
     initConsent();
+    initNewsletter();
     renderChips();
     if (loadCache()) {
         renderTicker();
