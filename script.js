@@ -663,6 +663,7 @@ function openCustomise() {
     renderCustomise();
     pop.hidden = false;
     $('#customise-btn').setAttribute('aria-expanded', 'true');
+    document.body.classList.add('customise-open');
     if (mobileQuery.matches) { $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; }
     ($('#lang-seg button[aria-pressed="true"]') || $('#customise-close')).focus();
 }
@@ -671,6 +672,7 @@ function closeCustomise() {
     if (pop.hidden) return;
     pop.hidden = true;
     $('#customise-btn').setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('customise-open');
     if (!$('#share').hidden || !$('#privacy').hidden) return;
     $('#scrim').hidden = true;
     document.body.style.overflow = '';
@@ -823,6 +825,7 @@ function loadAnalytics() {
 function setConsent(value) {
     localStorage.setItem(CONSENT_KEY, value);
     $('#consent').hidden = true;
+    document.body.classList.remove('consent-showing');
     if (value === 'granted') loadAnalytics();
     else {
         gtag('consent', 'update', { analytics_storage: 'denied' });
@@ -841,7 +844,7 @@ function syncConsentState() {
 function initConsent() {
     const v = localStorage.getItem(CONSENT_KEY);
     if (v === 'granted') loadAnalytics();
-    else if (v !== 'denied') $('#consent').hidden = false;
+    else if (v !== 'denied') { $('#consent').hidden = false; document.body.classList.add('consent-showing'); }
     syncConsentState();
 }
 
@@ -1008,6 +1011,31 @@ function loadMore() {
     if (displayed > before) announce('More stories loaded');
 }
 
+/* ---------- Sticky offset and back to top ---------- */
+function syncTopbarHeight() {
+    document.documentElement.style.setProperty('--topbar-h', $('#topbar').offsetHeight + 'px');
+}
+function setupScrollHelpers() {
+    syncTopbarHeight();
+    if ('ResizeObserver' in window) new ResizeObserver(syncTopbarHeight).observe($('#topbar'));
+    else window.addEventListener('resize', syncTopbarHeight);
+    const btn = $('#to-top');
+    let ticking = false;
+    const update = () => {
+        const show = window.scrollY > 800;
+        btn.classList.toggle('off', !show);
+        btn.tabIndex = show ? 0 : -1;
+        ticking = false;
+    };
+    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+    btn.addEventListener('click', () => {
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+        $('#feed').focus({ preventScroll: true });
+    });
+    update();
+}
+
 /* ---------- Start ---------- */
 function init() {
     updateClock();
@@ -1016,6 +1044,7 @@ function init() {
     saveBookmarks();
     setSearch('');
     bindEvents();
+    setupScrollHelpers();
     initConsent();
     renderChips();
     if (loadCache()) {

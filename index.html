@@ -88,7 +88,7 @@
         </div>
     </div>
 
-    <main id="feed" class="wrap">
+    <main id="feed" class="wrap" tabindex="-1">
         <nav class="feedbar" aria-label="Feed view">
             <div class="tabs" role="tablist" aria-label="Feed">
                 <button role="tab" class="tab" id="tab-latest" aria-selected="true" data-view="latest">Latest</button>
@@ -232,6 +232,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Newsletter
         </a>
     </nav>
+
+    <button class="to-top off" id="to-top" aria-label="Back to top" tabindex="-1">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg>
+    </button>
 
     <div class="scrim" id="scrim" hidden></div>
 
