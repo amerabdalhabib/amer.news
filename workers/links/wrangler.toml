@@ -1,0 +1,19 @@
+# Deployed as the "amernews-links" Worker on the amerhabib Cloudflare account.
+# Routes: amer.news/a/* and www.amer.news/a/*
+# Secret: BASEROW_TOKEN (wrangler secret put BASEROW_TOKEN)
+name = "amernews-links"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "amer.news/a/*", zone_name = "amer.news" },
+  { pattern = "www.amer.news/a/*", zone_name = "amer.news" },
+]
+
+[vars]
+BASEROW_HOST = "https://baserow.amerhabib.com"
+BASEROW_TABLE_ID = "864"
+
+[[analytics_engine_datasets]]
+binding = "CLICKS"
+dataset = "amernews_clicks"

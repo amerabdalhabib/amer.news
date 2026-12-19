@@ -6,8 +6,9 @@ document.documentElement.setAttribute('data-theme', savedTheme);
 
 const API_WORKER_URL = 'https://amernewsapi.amerhabib.workers.dev/';
 const GA_ID = 'G-8X1572S1X5';
-// When the link Worker exists, articles that carry a short_code get a branded
-// link (amer.news/a/<code>) that counts the click and redirects to the publisher.
+// Articles get a branded share link (amer.news/a/<code>). The amernews-links Worker
+// (workers/links) counts the click, shows a preview card to link crawlers and
+// redirects people to the publisher.
 const SHORT_LINK_BASE = 'https://amer.news/a/';
 
 /*
@@ -113,6 +114,13 @@ function parseTags(item) {
     }
     return [];
 }
+// Branded share code: the Baserow row id in base 36, padded to 4 characters.
+// The amernews-links Worker (workers/links) decodes it and redirects to the publisher.
+function shortCodeFor(a) {
+    if (typeof a.short_code === 'string' && /^[0-9a-z]{4,12}$/.test(a.short_code)) return a.short_code; // saved items
+    const id = Number(a.id);
+    return Number.isSafeInteger(id) && id > 0 ? id.toString(36).padStart(4, '0') : '';
+}
 function normalizeArticle(raw) {
     const a = raw || {};
     const url = safeUrl(a.url);
@@ -128,7 +136,7 @@ function normalizeArticle(raw) {
         source_name: source,
         image_url: safeUrl(a.image_url),
         published_at: a.published_at || '',
-        short_code: typeof a.short_code === 'string' && /^[A-Za-z0-9_-]{4,16}$/.test(a.short_code) ? a.short_code : '',
+        short_code: shortCodeFor(a),
         tags,
         language: isBanglaText(title) ? 'Bangla' : 'English',
         searchText: [title, summary, source, ...tags].join(' ').toLowerCase()
