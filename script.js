@@ -78,13 +78,40 @@ function stripTags(str) {
     return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
 }
 function isBanglaText(str) { return str ? /[\u0980-\u09FF]/.test(str) : false; }
-function timeOf(item) {
+// Some feeds stamp stories with a time in the future (a wrong time zone, or an
+// end-of-day date for a print edition). Taken at face value, such a story stays
+// "newest" for hours and holds the top story. Instead, a story dated more than
+// 10 minutes ahead is placed at the time this browser first saw it.
+const FUTURE_SLACK_MS = 10 * 60 * 1000;
+const FIRST_SEEN_KEY = 'amernews_first_seen';
+const firstSeen = new Map(Object.entries(safeParse(localStorage.getItem(FIRST_SEEN_KEY), {}) || {}));
+let firstSeenDirty = false;
+function rawTimeOf(item) {
     const t = new Date(item && item.published_at || 0).getTime();
     return Number.isNaN(t) ? 0 : t;
+}
+function isFutureDated(item) {
+    return rawTimeOf(item) > Date.now() + FUTURE_SLACK_MS;
+}
+function timeOf(item) {
+    const t = rawTimeOf(item);
+    if (t <= Date.now() + FUTURE_SLACK_MS) return t;
+    let seen = firstSeen.get(item.url);
+    if (!seen) { seen = Date.now(); firstSeen.set(item.url, seen); firstSeenDirty = true; }
+    return Math.min(seen, t);
+}
+function saveFirstSeen() {
+    if (!firstSeenDirty) return;
+    firstSeenDirty = false;
+    const now = Date.now();
+    // Keep only entries from the last 3 days.
+    const entries = Array.from(firstSeen.entries()).filter(([, t]) => now - t < 3 * 86400000).slice(-500);
+    try { localStorage.setItem(FIRST_SEEN_KEY, JSON.stringify(Object.fromEntries(entries))); } catch (e) { /* ignore */ }
 }
 function relativeTime(dateStr) {
     if (!dateStr) return '';
     const date = new Date(dateStr);
+    if (date.getTime() > Date.now()) return 'Just now';
     if (Number.isNaN(date.getTime())) return '';
     const s = Math.floor((Date.now() - date) / 1000);
     if (s < 60) return 'Just now';
@@ -159,7 +186,7 @@ let pendingFetch = false;
 let abortCtrl = null;
 let requestSeq = 0;
 let feedKey = '';
-let lastSeen = Number(localStorage.getItem('lastSeenTimestamp')) || 0;
+let lastSeen = Math.min(Number(localStorage.getItem('lastSeenTimestamp')) || 0, Date.now());
 let lastUpdated = 0;
 
 let language = (() => {
@@ -441,6 +468,13 @@ function setLoading(on) {
 }
 
 /* ---------- New stories ---------- */
+// New stories go straight into the feed when the reader is at the top of
+// Latest and isn't in the middle of something; otherwise a pill offers them.
+function canAutoRefresh() {
+    return view === 'latest' && isDefaultQuery() && window.scrollY < 200
+        && $('#customise').hidden && $('#share').hidden && $('#privacy').hidden
+        && !$('#topbar').classList.contains('searching');
+}
 function newestTime(list) { return list.reduce((m, a) => Math.max(m, timeOf(a)), 0); }
 function markSeen() {
     const t = newestTime(globalData);
@@ -455,6 +489,10 @@ async function checkNewStories() {
         const rows = (await res.json() || []).map(normalizeArticle);
         const known = new Set(globalData.map(a => a.url));
         const fresh = rows.filter(a => a.url && !known.has(a.url) && timeOf(a) > lastSeen && matchesFilters(a));
+        if (fresh.length && canAutoRefresh()) {
+            await refreshTop();
+            return;
+        }
         if (fresh.length) {
             $('#new-stories-text').textContent = fresh.length === 1 ? '1 new story, show it' : fresh.length + ' new stories, show them';
             $('#new-stories').hidden = view !== 'latest';
@@ -529,7 +567,7 @@ function cardHtml(item) {
         + tagLine(item)
         + titleHtml(item)
         + (item.summary ? '<p class="story-snippet">' + escapeHtml(item.summary) + '</p>' : '')
-        + '<div class="story-meta"><span>' + escapeHtml(relativeTime(item.published_at)) + '</span>' + actions(item) + '</div>'
+        + '<div class="story-meta"><span>' + escapeHtml(relativeTime(timeOf(item))) + '</span>' + actions(item) + '</div>'
         + '</div></article>';
 }
 function leadHtml(items) {
@@ -541,13 +579,13 @@ function leadHtml(items) {
         + tagLine(top)
         + titleHtml(top, 'h2')
         + (top.summary ? '<p class="story-snippet">' + escapeHtml(top.summary) + '</p>' : '')
-        + '<div class="story-meta"><span>' + escapeHtml(relativeTime(top.published_at)) + '</span>' + actions(top) + '</div>'
+        + '<div class="story-meta"><span>' + escapeHtml(relativeTime(timeOf(top))) + '</span>' + actions(top) + '</div>'
         + '</article>';
     if (rest.length) {
         html += '<aside class="also" aria-label="Also leading"><h2 class="label">Also leading</h2>'
             + rest.map(item => '<article class="also-item story' + (readArticles.has(item.url) ? ' is-read' : '') + '" data-url="' + escapeHtml(item.url) + '">'
                 + tagLine(item) + titleHtml(item)
-                + '<div class="story-meta"><span>' + escapeHtml(relativeTime(item.published_at)) + '</span>' + actions(item) + '</div>'
+                + '<div class="story-meta"><span>' + escapeHtml(relativeTime(timeOf(item))) + '</span>' + actions(item) + '</div>'
                 + '</article>').join('')
             + '</aside>';
     }
@@ -582,14 +620,17 @@ function render() {
         $('#section-title').textContent = 'Saved';
     } else {
         const list = filteredLatest();
-        const leadItems = !searchTerm && list.length > LEAD_COUNT ? list.slice(0, LEAD_COUNT) : [];
+        // The top story is the newest story with a believable date.
+        const leadPool = list.filter(a => !isFutureDated(a));
+        const leadItems = !searchTerm && list.length > LEAD_COUNT && leadPool.length >= LEAD_COUNT ? leadPool.slice(0, LEAD_COUNT) : [];
+        const leadUrls = new Set(leadItems.map(a => a.url));
         if (leadItems.length) {
             lead.innerHTML = leadHtml(leadItems);
             lead.hidden = false;
         } else {
             lead.hidden = true;
         }
-        rest = list.slice(leadItems.length);
+        rest = list.filter(a => !leadUrls.has(a.url));
         if (sortMode === 'oldest') rest.reverse();
         $('#section-title').textContent = searchTerm ? 'Results' : 'Latest';
     }
@@ -602,6 +643,7 @@ function render() {
     $('#load-more').hidden = !(more || moreSaved) || !shown.length;
     updateCounts();
     renderChips();
+    saveFirstSeen();
     $('#last-updated').textContent = lastUpdated ? 'Last updated ' + new Date(lastUpdated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
 }
 function updateCounts() {
