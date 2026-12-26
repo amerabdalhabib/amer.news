@@ -5,7 +5,6 @@ const savedTheme = localStorage.getItem('theme') || (window.matchMedia('(prefers
 document.documentElement.setAttribute('data-theme', savedTheme);
 
 const API_WORKER_URL = 'https://amernewsapi.amerhabib.workers.dev/';
-const GA_ID = 'G-8X1572S1X5';
 // Newsletter Worker (amernewsletter), routed on amer.news/newsletter/*.
 const NEWSLETTER_URL = 'https://amer.news/newsletter/api/subscribe';
 // Articles get a branded share link (amer.news/a/<code>). The amernews-links Worker
@@ -53,7 +52,9 @@ const CACHE_PAGE_KEY = 'amernews_page';
 const CACHE_TTL = 3 * 60 * 1000;
 const READ_HISTORY_LIMIT = 500;
 const NEW_STORY_CHECK_MS = 2 * 60 * 1000;
-const CONSENT_KEY = 'amernews_consent';
+const CONSENT_KEY = 'amernews_stats_consent';   // 'granted' | 'denied'
+const OLD_CONSENT_KEY = 'amernews_consent';      // choice made about Google Analytics, before Dec 2026
+const VISITOR_KEY = 'amernews_visitor';
 
 /* ---------- Small helpers ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -766,6 +767,7 @@ function runSearch(term) {
     const next = term.trim();
     if (next === searchTerm) return;
     setSearch(next);
+    if (next) track('search', next.toLowerCase());
     if (view !== 'latest') setView('latest', false);
     displayed = PAGE_CHUNK;
     render();
@@ -795,6 +797,7 @@ function setView(next, doRender = true) {
 
 /* ---------- Share ---------- */
 let shareItem = null;
+const SHARE_WAYS = ['wa', 'fb', 'x', 'mail', 'copy', 'device']; // order is stored in the stats: add new ways at the end
 function shareUrlFor(item) {
     return item.short_code ? SHORT_LINK_BASE + item.short_code : item.url;
 }
@@ -862,49 +865,70 @@ function trapFocus(e) {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 
-/* ---------- Consent and analytics ---------- */
-let gaLoaded = false;
-function loadAnalytics() {
-    gtag('consent', 'update', { analytics_storage: 'granted' });
-    if (gaLoaded) return;
-    gaLoaded = true;
-    const s = document.createElement('script');
-    s.async = true;
-    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
-    document.head.appendChild(s);
-    gtag('js', new Date());
-    gtag('config', GA_ID);
+/* ---------- Stats ----------
+ * Our own statistics, in place of Google Analytics: https://amerhabib.com/assets/stats.js, loaded in
+ * index.html (code in the amerhabib.com repository). Page views are anonymous. After "Allow", a random
+ * id is kept in this browser so new and returning readers can be counted.
+ */
+function stats(...call) {
+    (window.statsQueue = window.statsQueue || []).push(call); // sent on straight away once stats.js has loaded
 }
+function track(type, item, extra) { stats('track', type, item, extra); }
+function trackStory(type, url, extra) {
+    const a = findArticle(url);
+    if (a) track(type, a.short_code, { title: a.title, source: a.source, ...extra });
+}
+function allowVisitorId() {
+    let id = localStorage.getItem(VISITOR_KEY);
+    const isNew = !id;
+    if (isNew) {
+        id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem(VISITOR_KEY, id);
+    }
+    stats('allow', id, isNew);
+}
+
+/* ---------- Consent ---------- */
 function setConsent(value) {
+    const had = localStorage.getItem(CONSENT_KEY);
     localStorage.setItem(CONSENT_KEY, value);
     $('#consent').hidden = true;
     document.body.classList.remove('consent-showing');
-    if (value === 'granted') loadAnalytics();
-    else {
-        gtag('consent', 'update', { analytics_storage: 'denied' });
-        // Remove any GA cookies already set on this domain.
-        document.cookie.split(';').map(c => c.split('=')[0].trim()).filter(n => /^_ga/.test(n)).forEach(n => {
-            document.cookie = n + '=; Max-Age=0; path=/; domain=' + location.hostname.replace(/^www\./, '.');
-            document.cookie = n + '=; Max-Age=0; path=/';
-        });
+    if (value === 'granted') {
+        allowVisitorId();
+    } else {
+        localStorage.removeItem(VISITOR_KEY);
+        stats('forget');
     }
+    if (had !== value) track('consent', value);
     syncConsentState();
 }
 function syncConsentState() {
     const v = localStorage.getItem(CONSENT_KEY);
-    $('#consent-state').textContent = v === 'granted' ? 'Analytics allowed' : v === 'denied' ? 'Analytics off' : 'No choice yet';
+    $('#consent-state').textContent = v === 'granted' ? 'Visitor ID allowed' : v === 'denied' ? 'Visitor ID off' : 'No choice yet';
 }
 function initConsent() {
-    const v = localStorage.getItem(CONSENT_KEY);
-    if (v === 'granted') loadAnalytics();
-    else if (v !== 'denied') { $('#consent').hidden = false; document.body.classList.add('consent-showing'); }
+    // Google Analytics is gone: remove the cookies it left. A "no" given back then still counts as a no.
+    document.cookie.split(';').map(c => c.split('=')[0].trim()).filter(n => /^_ga/.test(n)).forEach(n => {
+        document.cookie = n + '=; Max-Age=0; path=/; domain=' + location.hostname.replace(/^(www)?\.?/, '.');
+        document.cookie = n + '=; Max-Age=0; path=/';
+    });
+    const old = localStorage.getItem(OLD_CONSENT_KEY);
+    if (old) {
+        if (old === 'denied' && !localStorage.getItem(CONSENT_KEY)) localStorage.setItem(CONSENT_KEY, 'denied');
+        localStorage.removeItem(OLD_CONSENT_KEY);
+    }
+    // Browsers that send Global Privacy Control have already answered.
+    if (navigator.globalPrivacyControl && !localStorage.getItem(CONSENT_KEY)) localStorage.setItem(CONSENT_KEY, 'denied');
+    if (localStorage.getItem(CONSENT_KEY) === 'granted') allowVisitorId();
+    if (!localStorage.getItem(CONSENT_KEY)) { $('#consent').hidden = false; document.body.classList.add('consent-showing'); }
     syncConsentState();
 }
 
 /* ---------- Events ---------- */
 function bindEvents() {
     $('#theme-btn').addEventListener('click', toggleTheme);
-    $('#refresh-btn').addEventListener('click', () => refreshTop());
+    $('#refresh-btn').addEventListener('click', () => { track('refresh'); refreshTop(); });
     $('#ticker-pause').addEventListener('click', e => {
         const paused = $('#ticker').classList.toggle('paused');
         e.currentTarget.setAttribute('aria-pressed', String(paused));
@@ -912,7 +936,7 @@ function bindEvents() {
     });
 
     // Tabs and bottom bar
-    $$('.tab, .bb-item[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+    $$('.tab, .bb-item[data-view]').forEach(b => b.addEventListener('click', () => { track('tab', b.dataset.view); setView(b.dataset.view); }));
     $('#bb-search').addEventListener('click', openMobileSearch);
 
     // Search
@@ -936,17 +960,20 @@ function bindEvents() {
         language = b.dataset.lang;
         if (language !== 'All') sources = sources.filter(s => s === 'All' || sourceLanguage(s) === language);
         if (!sources.length) sources = ['All'];
+        track('filter', 'Language: ' + language);
         filtersChanged();
     });
     $('#time-row').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         hours = Number(b.dataset.hours);
+        track('filter', hours ? 'Last ' + hours + ' hours' : 'Any time');
         filtersChanged();
     });
     $('#source-row').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         const name = b.dataset.source;
         let next = sources.includes('All') ? [] : sources.slice();
+        if (!next.includes(name)) track('filter', 'Source: ' + name);
         next = next.includes(name) ? next.filter(s => s !== name) : next.concat(name);
         sources = next.length ? next : ['All'];
         filtersChanged();
@@ -955,7 +982,7 @@ function bindEvents() {
     $('#sources-none').addEventListener('click', () => { sources = ['All']; filtersChanged(); toast('Pick one or more sources'); });
     $('#source-find').addEventListener('input', renderCustomise);
     $('#filters-reset').addEventListener('click', () => { language = 'All'; sources = ['All']; hours = 0; $('#source-find').value = ''; filtersChanged(); });
-    $$('#layout-seg-mobile button, .layout-toggle button').forEach(b => b.addEventListener('click', () => setLayout(b.dataset.layout)));
+    $$('#layout-seg-mobile button, .layout-toggle button').forEach(b => b.addEventListener('click', () => { track('layout', b.dataset.layout); setLayout(b.dataset.layout); }));
     $('#sort-select').value = sortMode;
     $('#sort-select').addEventListener('change', e => {
         sortMode = e.target.value;
@@ -976,11 +1003,16 @@ function bindEvents() {
     // Stories: save, share, read, state buttons
     document.addEventListener('click', e => {
         const save = e.target.closest('.save');
-        if (save) { toggleSave(save.dataset.url); return; }
+        if (save) {
+            const had = bookmarks.length;
+            toggleSave(save.dataset.url);
+            trackStory(bookmarks.length < had ? 'unsave' : 'save', save.dataset.url);
+            return;
+        }
         const share = e.target.closest('.share[data-url]');
         if (share) { openShare(share.dataset.url, share); return; }
         const link = e.target.closest('a[data-url]');
-        if (link) { markRead(link.dataset.url); return; }
+        if (link) { trackStory('open', link.dataset.url); markRead(link.dataset.url); return; }
         const action = e.target.closest('[data-action]');
         if (action) {
             const a = action.dataset.action;
@@ -989,7 +1021,7 @@ function bindEvents() {
             if (a === 'clear-all') clearAll();
         }
     });
-    document.addEventListener('auxclick', e => { const link = e.target.closest('a[data-url]'); if (link) markRead(link.dataset.url); });
+    document.addEventListener('auxclick', e => { const link = e.target.closest('a[data-url]'); if (!link) return; if (e.button === 1) trackStory('open', link.dataset.url); markRead(link.dataset.url); });
     // A broken image turns its card into a text card instead of leaving a gap.
     document.addEventListener('error', e => {
         const img = e.target;
@@ -1007,9 +1039,12 @@ function bindEvents() {
     $('#new-stories').addEventListener('click', showNewStories);
 
     // Share sheet
-    $('#share-copy').addEventListener('click', () => copyText($('#share-url').value));
+    const shared = how => { if (shareItem) trackStory('share', shareItem.url, { value: SHARE_WAYS.indexOf(how) }); };
+    ['wa', 'fb', 'x', 'mail'].forEach(how => $('#share-' + how).addEventListener('click', () => shared(how)));
+    $('#share-copy').addEventListener('click', () => { shared('copy'); copyText($('#share-url').value); });
     $('#share-more').addEventListener('click', () => {
         if (!shareItem || !navigator.share) return;
+        shared('device');
         navigator.share({ title: shareItem.title, url: shareUrlFor(shareItem) }).catch(() => {});
     });
     $$('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
@@ -1020,8 +1055,8 @@ function bindEvents() {
     $('#consent-details').addEventListener('click', e => { lastFocus = e.currentTarget; openSheet('#privacy'); });
     $('#consent-accept').addEventListener('click', () => setConsent('granted'));
     $('#consent-decline').addEventListener('click', () => setConsent('denied'));
-    $('#privacy-accept').addEventListener('click', () => { setConsent('granted'); closeSheets(); toast('Analytics allowed'); });
-    $('#privacy-decline').addEventListener('click', () => { setConsent('denied'); closeSheets(); toast('Analytics turned off'); });
+    $('#privacy-accept').addEventListener('click', () => { setConsent('granted'); closeSheets(); toast('Visitor ID allowed'); });
+    $('#privacy-decline').addEventListener('click', () => { setConsent('denied'); closeSheets(); toast('Visitor ID turned off'); });
 
     // Outside click closes the desktop popover
     document.addEventListener('pointerdown', e => {
@@ -1056,6 +1091,7 @@ function bindEvents() {
     });
 }
 function loadMore() {
+    track('more');
     const before = displayed;
     displayed += PAGE_CHUNK;
     const restCount = view === 'saved' ? bookmarks.length : Math.max(0, filteredLatest().length - LEAD_COUNT);
@@ -1102,6 +1138,7 @@ function initNewsletter() {
         e.preventDefault();
         lastFocus = el;
         openSheet('#newsletter');
+        track('newsletter', 'open');
         if (!form.classList.contains('done')) setTimeout(() => email.focus(), 50);
     }));
     if (location.hash === '#subscribe') openSheet('#newsletter');
@@ -1131,8 +1168,9 @@ function initNewsletter() {
             if (!res.ok || !out.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
             form.classList.add('done');
             say('Almost done. Check ' + value + ' for a confirmation link.', 'ok');
-            if (typeof gtag === 'function') gtag('event', 'sign_up', { method: 'newsletter' });
+            track('signup', data.get('frequency'), { source: data.get('language') });
         } catch (err) {
+            track('signup_error');
             say(err.message || 'Something went wrong. Please try again.', 'err');
         } finally {
             btn.removeAttribute('aria-busy');

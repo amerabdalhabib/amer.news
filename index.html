@@ -32,13 +32,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-
-    <!-- Google Analytics loads only after the reader accepts (see consent code in script.js). -->
-    <script>
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
-    </script>
+    <script src="https://amerhabib.com/assets/stats.js" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#feed">Skip to stories</a>
@@ -315,7 +309,8 @@
         </div>
         <div class="prose">
             <h3>Analytics</h3>
-            <p>With your permission, Amer.News uses Google Analytics to count visits and see which pages are read. It sets cookies on your device. If you decline, Google Analytics does not load.</p>
+            <p>Amer.News counts visits with its own statistics, not Google Analytics. No cookies are set, and nothing is shared with advertisers. We record the page, the site you came from, your approximate location, device type, browser, language and screen size, time on the page, page speed, and what you open, share, save or filter. Your IP address and browser details are used only to make an anonymous code that changes every day; they are not stored in the statistics.</p>
+            <p>If you allow it, we also keep a random visitor ID in this browser, so we can tell new readers from returning ones, and we record the words you search for. If you decline, neither happens. Statistics are deleted after 14 months.</p>
             <h3>What stays on your device</h3>
             <p>Your saved stories, read history, filters, theme and this choice are kept in your browser's local storage. They are not sent to Amer.News.</p>
             <h3>Articles</h3>
@@ -323,13 +318,13 @@
         </div>
         <div class="consent-actions">
             <span class="consent-state" id="consent-state"></span>
-            <button class="pill" id="privacy-decline">Decline analytics</button>
-            <button class="btn-ink" id="privacy-accept">Allow analytics</button>
+            <button class="pill" id="privacy-decline">Decline visitor ID</button>
+            <button class="btn-ink" id="privacy-accept">Allow visitor ID</button>
         </div>
     </div>
 
     <div class="consent" id="consent" role="region" aria-label="Cookie consent" hidden>
-        <p>Amer.News would like to use analytics cookies to understand which stories people read. <button type="button" class="link-btn" id="consent-details">Privacy details</button></p>
+        <p>May we keep a random visitor ID in this browser to count returning readers? No ads, no Google. <button type="button" class="link-btn" id="consent-details">Privacy details</button></p>
         <div class="consent-buttons">
             <button class="pill" id="consent-decline">Decline</button>
             <button class="btn-ink" id="consent-accept">Accept</button>
